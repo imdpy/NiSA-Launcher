@@ -41,6 +41,12 @@ public class KeepAliveService extends Service {
                     .setContentText("保持桌面随时可用")
                     .setPriority(Notification.PRIORITY_MIN)
                     .setOngoing(true);
+            /* v1.0.5：Android 8 起前台服务通知必须绑定通知渠道，否则 startForeground
+             * 抛 RemoteServiceException（targetSdk 提到 28 后在 8/9 上必现）。
+             * 渠道相关类只在 26+ 加载，4.4 车机不受影响。 */
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                io.github.ybshayu.ns.NotifyChannel.apply(this, b);
+            }
             startForeground(1, b.build());
         } catch (Throwable ignored) {
         }

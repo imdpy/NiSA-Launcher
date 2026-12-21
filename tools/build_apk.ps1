@@ -4,7 +4,7 @@
 # copies the signed APK back into the project build/out folder.
 #
 # Prerequisites (adjust via parameters or edit the defaults below):
-#   - Android SDK with build-tools 30.0.3 and platforms/android-19
+#   - Android SDK with build-tools 30.0.3 and platforms/android-28 (compileSdk)
 #   - JDK 8+ (JDK 17 works; javac prints an obsolete-warning that is safe)
 #
 # Usage:
@@ -22,7 +22,7 @@ param(
     [string]$SDKPath = '',   # e.g. D:\AndroidSDK; or set ANDROID_SDK env
     [string]$JDKPath = '',   # e.g. D:\jdk-17; or set JAVA_HOME env
     [string]$BuildToolsVer = '30.0.3',
-    [string]$PlatformVer = 'android-19',
+    [string]$PlatformVer = 'android-28',
     [string]$DeliveryDir = '',
     [string]$KeyDir = ""
 )

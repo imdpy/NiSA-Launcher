@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.ybshayu.ns"
-    android:versionCode="5"
-    android:versionName="1.0.4">
+    android:versionCode="6"
+    android:versionName="1.0.5">
 
-    <uses-sdk android:minSdkVersion="18" android:targetSdkVersion="19" />
+    <uses-sdk android:minSdkVersion="18" android:targetSdkVersion="28" />
 
     <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -23,6 +23,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <!-- 天气（高德官网接口，无 key）：没有网络时天气整段隐藏，不影响其它功能 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- v1.0.5（targetSdk 28）：Android 9 起前台服务要单独声明；定位/存储改为运行时申请 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 
     <application
         android:name=".LauncherApp"
@@ -31,6 +33,7 @@
         android:largeHeap="true"
         android:hardwareAccelerated="true"
         android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="true"
         android:configChanges="orientation|screenSize|keyboardHidden">
 
         <!-- HOME 桌面。同时带 LAUNCHER 分类，所以应用列表里也能看到图标；

@@ -318,8 +318,12 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
         appRepo.start();
 
         /* 保活服务：把进程优先级抬到前台级，防低内存车机 LMK 杀桌面 */
+        startKeepAlive();
+
+        /* v1.0.5（targetSdk 28）：Android 6.0 起定位/存储要运行时申请，
+         * 首次开屏问一次；拒了只是指南针、壁纸扫描降级，桌面照常可用。 */
         try {
-            startService(new Intent(this, io.github.ybshayu.ns.data.KeepAliveService.class));
+            Perms.ensure(this);
         } catch (Throwable ignored) {
         }
 
@@ -497,8 +501,93 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     }
 
     @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        /* v1.0.5：不回调 super —— 这个方法本身是 API 23 才有的，
+         * 4.4 车机上不存在；不调 super 也完全不影响行为（父类实现是空的）。 */
+        if (requestCode != Perms.REQUEST) return;
+        try {
+            if (Perms.location(this)) {
+                io.github.ybshayu.ns.data.Heading.start(this);   // 授权后再拉指南针
+            }
+            if (Perms.storage(this)) {
+                hub.notifyAllUi();      // 存储通了：壁纸页/日志重新扫
+                refresh();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** HSAE 昼夜 / ACC 广播的动态接收器（仅 Android 8+ 使用，见 registerCarBroadcasts）。 */
+    private android.content.BroadcastReceiver carRx;
+
+    /**
+     * targetSdk 26 起，清单里注册的<b>隐式广播</b>收不到了（系统只放行白名单 action），
+     * HSAE 的 {@code ACTION_DAY_NIGHT_MODE} / {@code ACTION_ACC_STATE} 正好不在白名单里。
+     * Android 8+ 改成动态注册保住这两路信号；4.x ~ 7.x 仍走清单，行为与以前一致。
+     */
+    private void registerCarBroadcasts() {
+        if (carRx != null || android.os.Build.VERSION.SDK_INT < 26) return;
+        try {
+            carRx = new android.content.BroadcastReceiver() {
+                public void onReceive(android.content.Context c, Intent i) {
+                    if (i == null) return;
+                    try {
+                        String a = i.getAction();
+                        if ("com.hsae.auto.ACTION_DAY_NIGHT_MODE".equals(a)) {
+                            new DayNightReceiver().onReceive(c, i);
+                        } else if ("com.hsae.auto.ACTION_ACC_STATE".equals(a)) {
+                            new AccStateReceiver().onReceive(c, i);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            };
+            android.content.IntentFilter f = new android.content.IntentFilter();
+            f.addAction("com.hsae.auto.ACTION_DAY_NIGHT_MODE");
+            f.addAction("com.hsae.auto.ACTION_ACC_STATE");
+            registerReceiver(carRx, f);
+        } catch (Throwable t) {
+            carRx = null;
+        }
+    }
+
+    private void unregisterCarBroadcasts() {
+        if (carRx == null) return;
+        try {
+            unregisterReceiver(carRx);
+        } catch (Throwable ignored) {
+        }
+        carRx = null;
+    }
+
+    /**
+     * 启动保活服务。Android 8 起后台起服务必须走 startForegroundService，
+     * 直接 startService 会抛 IllegalStateException——这里用反射调用，
+     * 免得 4.4 的 Dalvik 去解析一个当时还不存在的方法。
+     */
+    private void startKeepAlive() {
+        Intent i = new Intent(this, io.github.ybshayu.ns.data.KeepAliveService.class);
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                try {
+                    android.content.Context.class
+                            .getMethod("startForegroundService", Intent.class)
+                            .invoke(this, i);
+                    return;
+                } catch (Throwable ignored) {
+                    /* 反射失败就退回普通 startService（前台时仍能起来） */
+                }
+            }
+            startService(i);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
+        registerCarBroadcasts();   // v1.0.5：Android 8+ 隐式广播只能动态收
         if (trafficReplay != null) trafficReplay.resume();
         wallpaperResumed = true;
         home.refreshHomeLock();
@@ -514,6 +603,7 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
     @Override
     protected void onPause() {
         super.onPause();
+        unregisterCarBroadcasts();
         if (trafficReplay != null) trafficReplay.pause();
         wallpaperResumed = false;
         updateWallpaperPlayback();
@@ -913,6 +1003,14 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
 
     private void showPage(int index) {
         current = index;
+        /* v1.0.5：壁纸页要用外部存储（U 盘 / 车机里的图），没权限就当场再问一次，
+         * 申请结果回来后 onRequestPermissionsResult 会刷新列表。 */
+        if (index == PAGE_WALLPAPER && !Perms.storage(this)) {
+            try {
+                Perms.ensure(this, true);
+            } catch (Throwable ignored) {
+            }
+        }
         /* 快捷面板只属于首页：进内页/回首页都收起，scrim 不残留挡触摸 */
         if (quickPanel != null && quickPanel.isShowing()) quickPanel.dismiss();
         for (int i = 0; i < pages.length; i++) {

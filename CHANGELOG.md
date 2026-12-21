@@ -1,5 +1,13 @@
 # 更新记录
 
+## v1.0.5（targetSdk 28，Android 8/9 适配）
+
+- targetSdkVersion 19 → 28，编译改用 platforms/android-28；minSdk 仍为 18，Android 4.3 及以上照常运行。
+- 运行时权限：新增 `Perms` / `PermsApi23` 两层（老系统不会加载 API 23 的类），首次开屏申请定位与外部存储，进壁纸页缺存储权限时再问一次；拒绝只降级（指南针、壁纸扫描、外部日志），不崩。
+- 保活服务：Android 8 起改用 `startForegroundService`（反射调用，4.x 不受影响），并新增 `NotifyChannel` 建「桌面保活」MIN 级通知渠道——否则 8/9 上 `startForeground` 会抛 RemoteServiceException。
+- 清单补 `FOREGROUND_SERVICE` 权限；开 `usesCleartextTraffic`，targetSdk 28 默认禁明文，不改的话天气、网络诊断会挂。
+- targetSdk 26 起清单注册的隐式广播失效：HSAE 昼夜/ACC 两路广播在 Android 8+ 改为动态注册（4.x~7.x 仍走清单）。
+
 ## v1.0.4（最低 Android 4.3 + 车牌）
 
 - 最低支持版本从 API 16（Android 4.1）提到 API 18（Android 4.3），构建链 d8 `--min-api` 同步改为 18；targetSdk 仍为 19。
