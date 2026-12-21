@@ -4,11 +4,11 @@
 
 **为老车机而生的车机桌面 —— 474 KB，无 Gradle、无 AndroidX、无第三方依赖**
 
-适配 HSAE NTDA3 平台车机（Android 4.4.3 / API 19 / armeabi-v7a / 1920×1080）的社区版 Launcher。
+适配 HSAE NTDA3 平台车机（Android 4.4.3 / API 19 / armeabi-v7a / 1920×1080）的社区版 Launcher；最低支持 Android 4.3（API 18）。
 一颗 `HomeActivity` 同时注册 `HOME` 与 `LAUNCHER`，整个应用就是一棵手写 View 树。
 
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
-[![Platform](https://img.shields.io/badge/platform-Android%204.4.3%20(API%2019)-green.svg)](#)
+[![Platform](https://img.shields.io/badge/platform-Android%204.3%2B%20(API%2018%2B)-green.svg)](#)
 [![Size](https://img.shields.io/badge/APK-474KB-orange.svg)](#)
 [![Deps](https://img.shields.io/badge/dependencies-0-brightgreen.svg)](#)
 
@@ -129,7 +129,7 @@ build.cmd
 
 | 项目 | 说明 |
 |---|---|
-| 目标平台 | HSAE NTDA3 车机（Android 4.4.3，API 19，armeabi-v7a，1920×1080） |
+| 目标平台 | HSAE NTDA3 车机（Android 4.4.3，API 19，armeabi-v7a，1920×1080）；最低 Android 4.3（API 18） |
 | 竖屏手机 | 可装可跑，UI 强制横屏 |
 | 其它车机 | 理论上 Android 4.1+ 可跑，车机相关功能（车灯信号/车辆数据/空调）依赖对应平台服务 |
 

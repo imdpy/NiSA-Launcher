@@ -72,7 +72,7 @@ def main():
         for compiled in objects.rglob("*.class"):
             archive.write(compiled, str(compiled.relative_to(objects)))
     run([java, "-cp", options.build_tools / "lib/d8.jar", "com.android.tools.r8.D8",
-         "--min-api", "16", "--classpath", options.android_jar, "--output", work,
+         "--min-api", "18", "--classpath", options.android_jar, "--output", work,
          classes])
     unsigned = work / "unsigned.apk"
     with zipfile.ZipFile(base) as original, zipfile.ZipFile(unsigned, "w", zipfile.ZIP_DEFLATED) as apk:

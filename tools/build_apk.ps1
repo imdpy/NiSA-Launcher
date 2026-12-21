@@ -114,7 +114,7 @@ Write-Host "==> [$OutName] d8"
 $classFiles = @(Get-ChildItem $OBJ -Recurse -Filter *.class | ForEach-Object { $_.FullName -replace '\\','/' })
 $d8Args = Join-Path $GEN 'd8_args.txt'
 [System.IO.File]::WriteAllLines($d8Args, $classFiles, (New-Object System.Text.UTF8Encoding($false)))
-& $JAVA -cp $D8 com.android.tools.r8.D8 --min-api 16 --classpath $PLATFORM --output $OUT "@$d8Args"
+& $JAVA -cp $D8 com.android.tools.r8.D8 --min-api 18 --classpath $PLATFORM --output $OUT "@$d8Args"
 if (-not (Test-Path (Join-Path $OUT 'classes.dex'))) { throw 'd8 FAILED' }
 
 # 5. inject dex
