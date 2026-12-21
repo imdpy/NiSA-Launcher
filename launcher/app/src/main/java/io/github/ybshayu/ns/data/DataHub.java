@@ -679,7 +679,18 @@ public final class DataHub {
             long at = notifAtMs;
             boolean notifFresh = notifSlot.hasData()
                     && (at == 0 || SystemClock.elapsedRealtime() - at < NOTIF_TTL_MS);
-            if (!btFresh && notifFresh) {
+            /* v1.0.7：设置页可选「自动 / 只看蓝牙 / 只看本机App」，这里照着算。
+             * 收音机与 USB 是车机原生音源，不受这个开关影响。 */
+            int mode = prefs == null ? Prefs.MUSIC_AUTO : prefs.getMusicMode();
+            boolean useNotif;
+            if (mode == Prefs.MUSIC_BT) {
+                useNotif = false;
+            } else if (mode == Prefs.MUSIC_NOTIF) {
+                useNotif = notifFresh;
+            } else {
+                useNotif = !btFresh && notifFresh;
+            }
+            if (useNotif) {
                 want = SRC_NOTIF;
                 target = notifSlot;
             } else {

@@ -49,6 +49,11 @@ public class MinimNavCard extends RoundedCard {
     }
 
     private final MinimCarView car;
+
+    /** v1.0.7：设置页改了牌号 / 显隐，转给车模重绘。 */
+    public void refreshPlate() {
+        if (car != null) car.reloadPlate();
+    }
     private final LinearLayout topCard;
     private final LinearLayout nvMain;
     private final ImageView arrow;

@@ -965,6 +965,11 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
                 refreshWeather(true);
             }
 
+            /** v1.0.7：车牌号 / 显隐改了，极简页车模立刻重画。 */
+            public void onPlateChanged() {
+                if (home != null) home.refreshPlate();
+            }
+
             public void toast(String msg) {
                 HomeActivity.this.toast(msg);
             }
@@ -1014,6 +1019,8 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
         /* v1.0.6：从系统「通知使用权」页返回后，设置页那行的状态要跟着变。 */
         if (index == PAGE_SETTINGS && pages[PAGE_SETTINGS] instanceof SettingsPage) {
             ((SettingsPage) pages[PAGE_SETTINGS]).refreshNotif();
+            /* v1.0.7：车牌号可能改过（浮层里保存 / 隐藏），进来时对齐一次 */
+            ((SettingsPage) pages[PAGE_SETTINGS]).refreshPlate();
         }
         /* 快捷面板只属于首页：进内页/回首页都收起，scrim 不残留挡触摸 */
         if (quickPanel != null && quickPanel.isShowing()) quickPanel.dismiss();

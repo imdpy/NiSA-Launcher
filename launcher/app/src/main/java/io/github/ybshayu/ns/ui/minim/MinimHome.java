@@ -198,6 +198,11 @@ public class MinimHome extends FrameLayout {
         if (appCard != null) appCard.onShown();
     }
 
+    /** v1.0.7：车牌设置变了（牌号 / 显隐），让车模重绘。 */
+    public void refreshPlate() {
+        if (navCard != null) navCard.refreshPlate();
+    }
+
     public void refreshHomeLock() {
         brand.setContentDescription(prefs.getHomeLock()
                 ? "NiSA，主页已锁定。单击切换昼夜，长按解锁主页"

@@ -115,6 +115,9 @@ public class HomeScreen extends FrameLayout {
 
     public void refreshHomeLock() { pageMinim.refreshHomeLock(); }
 
+    /** v1.0.7：车牌设置变更后立即生效（不必等下一次整页重建）。 */
+    public void refreshPlate() { pageMinim.refreshPlate(); }
+
     public boolean isMinimBrandLongPressed() {
         return pageIndex == 2 && pageMinim.isBrandLongPressed();
     }

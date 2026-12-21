@@ -6,10 +6,12 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -45,6 +47,8 @@ public class SettingsPage extends Page {
         void onColorsChanged();
         void onWeatherCity(int adcode, String name);
         void onWeatherRefresh();
+        /** v1.0.7：车牌号 / 显隐改了，极简页车模要立刻重绘。 */
+        void onPlateChanged();
         void toast(String msg);
     }
 
@@ -54,6 +58,13 @@ public class SettingsPage extends Page {
     private TextView lockDesc;
     /** v1.0.6：「读取音乐通知」行的副文字（显示授权状态）。 */
     private TextView notifDesc;
+    /** v1.0.7：「音乐歌词来源」三档胶囊的容器。 */
+    private LinearLayout musicPills;
+    /** v1.0.7：车牌行（开关 + 牌号副文字）。 */
+    private View plateSwitch;
+    private TextView plateDesc;
+    /** v1.0.7：车牌编辑浮层（内嵌 View，车机上 Dialog 会变黑块）。 */
+    private FrameLayout plateOverlay;
 
     /* ---------- 色板（index 0 = 默认，用 v5 原色） ---------- */
     private static final int[] SWATCHES = {
@@ -154,6 +165,11 @@ public class SettingsPage extends Page {
         c1.addView(weatherRow(c));
         /* v1.0.6：本机音乐 App 的歌名歌词走通知/媒体会话，需要「通知使用权」。 */
         c1.addView(notifRow(c));
+        /* v1.0.7：两条路都能出歌词时听谁的（自动 / 蓝牙 / 本机App）。 */
+        c1.addView(musicSourceRow(c));
+        /* v1.0.7：极简页车牌——显隐 + 牌号交给用户改。 */
+        c1.addView(plateShowRow(c));
+        c1.addView(plateNumRow(c));
 
         /* 飞行日志 */
         FrameLayout p2 = panel(c);
@@ -617,6 +633,313 @@ public class SettingsPage extends Page {
         } else {
             notifDesc.setText("未开启 · 点此授权，本机音乐 App 才显示歌名歌词");
         }
+    }
+
+    /* ---------- v1.0.7：音乐歌词来源 / 车牌 ---------- */
+
+    /**
+     * 「音乐歌词来源」三档：自动 / 蓝牙 / 本机App。
+     *
+     * <p>为什么要给这个开关：车机上两条路可能同时在响（手机连着蓝牙、车机里又开着 QQ音乐），
+     * 自动模式按「蓝牙元数据 12 秒内还在刷 = 蓝牙在放」判，判错了用户会觉得歌词串了，
+     * 干脆让他自己指定。收音机和 USB 是车机原生音源，不受这里影响。
+     */
+    private View musicSourceRow(Context c) {
+        LinearLayout box = Ui.col(c);
+        box.setPadding(2, 11, 2, 11);
+
+        box.addView(Ui.text(c, "音乐歌词来源", 14, Palette.TX, false));
+        TextView d = Ui.text(c, "自动=谁在放听谁 · 蓝牙=手机放歌 · 本机App=车机里装的播放器",
+                11, Palette.TX, false);
+        d.setAlpha(0.4f);
+        box.addView(d, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                0, 0, 2, 0, 0));
+
+        musicPills = Ui.row(c);
+        box.addView(musicPills, Ui.lpm(LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT, 0, 0, 10, 0, 0));
+        rebuildMusicPills();
+
+        FrameLayout outer = Ui.frame(c);
+        outer.addView(box, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        View line = new View(c);
+        line.setBackgroundColor(0x12FFFFFF);
+        outer.addView(line, Ui.flpm(LayoutParams.MATCH_PARENT, 1, Gravity.BOTTOM, 0, 0, 0, 0));
+        return outer;
+    }
+
+    /** 重建三档胶囊（选中态跟着 Prefs 走）。 */
+    private void rebuildMusicPills() {
+        if (musicPills == null) return;
+        Context c = getContext();
+        musicPills.removeAllViews();
+        int mode = prefs == null ? Prefs.MUSIC_AUTO : prefs.getMusicMode();
+        String[] labels = {"自动", "蓝牙", "本机App"};
+        for (int i = 0; i < labels.length; i++) {
+            final int m = i;
+            TextView t = Ui.text(c, labels[i], 13, Palette.TX, mode == i);
+            t.setBackground(Ui.glass(13f, mode == i ? 0x3D4DA3FF : Palette.CHIP_BG,
+                    mode == i ? Palette.ACC : Palette.CHIP_BD));
+            t.setPadding(18, 9, 18, 9);
+            t.setOnClickListener(new OnClickListener() {
+                public void onClick(View v) {
+                    if (prefs == null) return;
+                    prefs.setMusicMode(m);
+                    rebuildMusicPills();
+                    if (listener != null) listener.toast(musicModeLabel(m));
+                }
+            });
+            musicPills.addView(t, Ui.lpm(LayoutParams.WRAP_CONTENT,
+                    LayoutParams.WRAP_CONTENT, 0, i == 0 ? 0 : 10, 0, 0, 0));
+        }
+    }
+
+    private static String musicModeLabel(int m) {
+        if (m == Prefs.MUSIC_BT) return "音乐来源：蓝牙";
+        if (m == Prefs.MUSIC_NOTIF) return "音乐来源：本机音乐App";
+        return "音乐来源：自动";
+    }
+
+    /** 「显示车牌」开关行。 */
+    private View plateShowRow(Context c) {
+        LinearLayout r = Ui.row(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(2, 11, 2, 11);
+
+        LinearLayout texts = Ui.col(c);
+        texts.addView(Ui.text(c, "显示车牌", 14, Palette.TX, false));
+        TextView d = Ui.text(c, "极简页车模下方；关掉后车模占满这块空间", 11, Palette.TX, false);
+        d.setAlpha(0.4f);
+        texts.addView(d, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                0, 0, 2, 0, 0));
+        r.addView(texts, Ui.lp(0, LayoutParams.WRAP_CONTENT, 1f));
+
+        plateSwitch = toggle(c, prefs == null || prefs.getPlateShow(), new OnClickListener() {
+            public void onClick(View v) {
+                if (prefs == null) return;
+                boolean on = !toggleOn(v);
+                setToggleState(v, on);
+                prefs.setPlateShow(on);
+                refreshPlate();
+                if (listener != null) {
+                    listener.onPlateChanged();
+                    listener.toast(on ? "车牌已显示" : "车牌已隐藏");
+                }
+            }
+        });
+        r.addView(plateSwitch, Ui.lp(46, 26));
+
+        FrameLayout box = Ui.frame(c);
+        box.addView(r, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        View line = new View(c);
+        line.setBackgroundColor(0x12FFFFFF);
+        box.addView(line, Ui.flpm(LayoutParams.MATCH_PARENT, 1, Gravity.BOTTOM, 0, 0, 0, 0));
+        return box;
+    }
+
+    /** 「车牌号」行，点开编辑浮层。 */
+    private View plateNumRow(Context c) {
+        LinearLayout r = Ui.row(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(2, 11, 2, 11);
+        r.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                showPlateEditor();
+            }
+        });
+
+        LinearLayout texts = Ui.col(c);
+        texts.addView(Ui.text(c, "车牌号", 14, Palette.TX, false));
+        plateDesc = Ui.text(c, "", 11, Palette.TX, false);
+        plateDesc.setAlpha(0.4f);
+        texts.addView(plateDesc, Ui.lpm(LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT, 0, 0, 2, 0, 0));
+        r.addView(texts, Ui.lp(0, LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView arrow = Ui.text(c, "›", 18, Palette.TX, false);
+        arrow.setAlpha(0.35f);
+        r.addView(arrow);
+        refreshPlate();
+
+        FrameLayout box = Ui.frame(c);
+        box.addView(r, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        View line = new View(c);
+        line.setBackgroundColor(0x12FFFFFF);
+        box.addView(line, Ui.flpm(LayoutParams.MATCH_PARENT, 1, Gravity.BOTTOM, 0, 0, 0, 0));
+        return box;
+    }
+
+    /** 车牌两行的显示状态（切页 / 改完都会调）。 */
+    public void refreshPlate() {
+        if (prefs == null) return;
+        if (plateSwitch != null) setToggleState(plateSwitch, prefs.getPlateShow());
+        if (plateDesc != null) {
+            plateDesc.setText(prefs.getPlateText()
+                    + (prefs.getPlateShow() ? "" : "（当前已隐藏）"));
+        }
+    }
+
+    /** 车牌编辑浮层：内嵌 View 而不是 Dialog —— 车机上 Dialog 会渲染成黑块。 */
+    private void showPlateEditor() {
+        if (prefs == null) return;
+        final Context c = getContext();
+        if (plateOverlay != null) {
+            plateOverlay.setVisibility(VISIBLE);
+            focusPlateInput(plateOverlay);
+            return;
+        }
+
+        FrameLayout scrim = Ui.frame(c);
+        scrim.setBackgroundColor(0xE6080B12);
+        scrim.setPadding(60, 42, 60, 42 + DOCK_SPACE);
+        scrim.setClickable(true);
+
+        LinearLayout col = Ui.col(c);
+        scrim.addView(col, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+
+        LinearLayout head = Ui.row(c);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.text(c, "车牌号", 20, Palette.TX, true));
+        TextView hint = Ui.text(c, "汉字 / 字母 / 数字，最多 8 位；留空恢复默认", 11, Palette.TX, false);
+        hint.setAlpha(0.45f);
+        head.addView(hint, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                0, 12, 0, 0, 0));
+        head.addView(Ui.spacer(c));
+        TextView close = Ui.text(c, "关闭", 14, Palette.TX, false);
+        close.setBackground(Ui.glass(12f, 0x0FFFFFFF, 0x28FFFFFF));
+        close.setPadding(18, 10, 18, 10);
+        close.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                plateOverlay.setVisibility(GONE);
+            }
+        });
+        head.addView(close);
+        col.addView(head, Ui.lp(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        final EditText et = new EditText(c);
+        et.setSingleLine(true);
+        et.setText(prefs.getPlateText());
+        et.setSelection(et.getText().length());
+        et.setTextSize(20);
+        et.setTextColor(Palette.TX);
+        et.setHint("例如 湘EE0001");
+        et.setHintTextColor(0x66FFFFFF);
+        et.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        et.setBackground(Ui.glass(13f, 0x1AFFFFFF, 0x33FFFFFF));
+        et.setPadding(20, 14, 20, 14);
+        col.addView(et, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT,
+                0, 16, 0, 0, 0));
+
+        /* 常用牌号：一键填进去，省得在车机上一个个敲 */
+        LinearLayout quick = Ui.row(c);
+        String[] presets = {Prefs.PLATE_DEFAULT, "湘A12345", "湘S88888"};
+        for (int i = 0; i < presets.length; i++) {
+            final String pv = presets[i];
+            TextView t = Ui.text(c, pv, 13, Palette.TX, false);
+            t.setBackground(Ui.glass(999f, 0x14FFFFFF, 0x1AFFFFFF));
+            t.setPadding(18, 9, 18, 9);
+            t.setOnClickListener(new OnClickListener() {
+                public void onClick(View v) {
+                    et.setText(pv);
+                    et.setSelection(et.getText().length());
+                }
+            });
+            quick.addView(t, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                    0, i == 0 ? 0 : 10, 0, 0, 0));
+        }
+        TextView reset = Ui.text(c, "清空", 13, Palette.TX, false);
+        reset.setAlpha(0.6f);
+        reset.setBackground(Ui.glass(999f, 0x0FFFFFFF, 0x1AFFFFFF));
+        reset.setPadding(18, 9, 18, 9);
+        reset.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                et.setText("");
+            }
+        });
+        quick.addView(reset, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                0, 10, 0, 0, 0));
+        col.addView(quick, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                0, 12, 0, 0, 0));
+
+        col.addView(Ui.spacer(c));
+
+        LinearLayout bar = Ui.row(c);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.addView(Ui.spacer(c));
+        TextView cancel = Ui.text(c, "取消", 15, Palette.TX, false);
+        cancel.setBackground(Ui.glass(13f, 0x0FFFFFFF, 0x28FFFFFF));
+        cancel.setPadding(30, 12, 30, 12);
+        cancel.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                plateOverlay.setVisibility(GONE);
+            }
+        });
+        bar.addView(cancel);
+        TextView save = Ui.text(c, "保存", 15, 0xFFFFFFFF, true);
+        save.setBackground(Ui.glass(13f, 0x3D4DA3FF, Palette.ACC));
+        save.setPadding(30, 12, 30, 12);
+        save.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                String txt = et.getText() == null ? "" : et.getText().toString();
+                prefs.setPlateText(txt);
+                refreshPlate();
+                plateOverlay.setVisibility(GONE);
+                if (listener != null) {
+                    listener.onPlateChanged();
+                    listener.toast("车牌已更新：" + prefs.getPlateText());
+                }
+            }
+        });
+        bar.addView(save, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                0, 12, 0, 0, 0));
+        col.addView(bar, Ui.lpm(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT,
+                0, 10, 0, 0, 0));
+
+        addView(scrim, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        plateOverlay = scrim;
+        focusPlateInput(scrim);
+
+        /* 车机上软键盘不一定自动弹，点名请求一次（没有输入法时静默失败） */
+        postDelayed(new Runnable() {
+            public void run() {
+                try {
+                    android.view.inputmethod.InputMethodManager imm =
+                            (android.view.inputmethod.InputMethodManager)
+                                    c.getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.showSoftInput(et, 0);
+                } catch (Throwable ignored) {
+                }
+            }
+        }, 250);
+    }
+
+    /** 浮层重新显示时把焦点交回输入框（第二次点开不请求焦点就敲不进字）。 */
+    private void focusPlateInput(View overlay) {
+        try {
+            EditText e = findFirstEditText(overlay);
+            if (e != null) {
+                e.requestFocus();
+                e.setSelection(e.getText() == null ? 0 : e.getText().length());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private EditText findFirstEditText(View v) {
+        if (v instanceof EditText) return (EditText) v;
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                EditText e = findFirstEditText(g.getChildAt(i));
+                if (e != null) return e;
+            }
+        }
+        return null;
     }
 
     private View weatherRow(Context c) {
@@ -1133,6 +1456,7 @@ public class SettingsPage extends Page {
     public void dismissOverlays() {
         dismissChangelog();
         if (cityOverlay != null) cityOverlay.setVisibility(GONE);
+        if (plateOverlay != null) plateOverlay.setVisibility(GONE);
         if (diagOverlay != null) {
             ViewGroup p = (ViewGroup) diagOverlay.getParent();
             if (p != null) p.removeView(diagOverlay);
@@ -1152,5 +1476,8 @@ public class SettingsPage extends Page {
         setToggleState(switches[3], p.getHomeLock());
         refreshSwatches();
         refreshCityChips();
+        /* v1.0.7：构造时 prefs 还是 null，这两处要等 bind 拿到底层偏好再刷一次 */
+        rebuildMusicPills();
+        refreshPlate();
     }
 }

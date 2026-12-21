@@ -348,6 +348,72 @@ public final class Prefs {
         sp.edit().putBoolean(K_HOME_LOCK, on).apply();
     }
 
+    /* ---------- 音乐歌词来源（v1.0.7） ----------
+     * 桌面能拿到歌名的有两条路：车机蓝牙通道（手机放歌）和本机 App 的通知/媒体会话。
+     * 车机上两种可能同时存在（比如手机连着蓝牙、车机里又在放 QQ音乐），
+     * 到底听谁的交给用户选，默认自动。 */
+
+    private static final String K_MUSIC_MODE = "musicSourceMode";
+
+    /** 自动：蓝牙元数据在刷新就用蓝牙，否则用本机 App 的通知。 */
+    public static final int MUSIC_AUTO = 0;
+    /** 只看蓝牙（手机放歌那条路）。 */
+    public static final int MUSIC_BT = 1;
+    /** 只看本机音乐 App（车机里装的 QQ音乐 / 网易云）。 */
+    public static final int MUSIC_NOTIF = 2;
+
+    public int getMusicMode() {
+        int m = sp.getInt(K_MUSIC_MODE, MUSIC_AUTO);
+        return (m < 0 || m > 2) ? MUSIC_AUTO : m;
+    }
+
+    public void setMusicMode(int mode) {
+        if (mode < 0 || mode > 2) mode = MUSIC_AUTO;
+        sp.edit().putInt(K_MUSIC_MODE, mode).apply();
+    }
+
+    /* ---------- 极简页车牌（v1.0.7：从写死的常量改成用户可改） ---------- */
+
+    private static final String K_PLATE_TEXT = "plateText";
+    private static final String K_PLATE_SHOW = "plateShow";
+
+    /** 出厂牌号（v1.0.4 定的那块）。 */
+    public static final String PLATE_DEFAULT = "湘EE0001";
+
+    public String getPlateText() {
+        String s = normalizePlate(sp.getString(K_PLATE_TEXT, PLATE_DEFAULT));
+        return s.length() == 0 ? PLATE_DEFAULT : s;
+    }
+
+    /** 故意允许存空串：空 = 回到默认牌号，避免用户误删成一块空白蓝牌。 */
+    public void setPlateText(String s) {
+        sp.edit().putString(K_PLATE_TEXT, normalizePlate(s)).apply();
+    }
+
+    public boolean getPlateShow() {
+        return sp.getBoolean(K_PLATE_SHOW, true);
+    }
+
+    public void setPlateShow(boolean on) {
+        sp.edit().putBoolean(K_PLATE_SHOW, on).apply();
+    }
+
+    /**
+     * 牌号清洗：只留汉字/字母/数字，字母转大写，最多 8 位（新能源牌 8 位、普通牌 7 位）。
+     * 空格、连字符、点这类用户顺手打的分隔符一律丢掉——真牌照上没有。
+     */
+    public static String normalizePlate(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder(8);
+        for (int i = 0; i < s.length() && sb.length() < 8; i++) {
+            char ch = s.charAt(i);
+            if (Character.isLetterOrDigit(ch)) {
+                sb.append(Character.toUpperCase(ch));
+            }
+        }
+        return sb.toString();
+    }
+
     /* ---------- 天气（高德官网接口，见 WeatherProvider） ---------- */
     private static final String K_WEA_MANUAL_ADCODE = "weaManualAdcode";
     private static final String K_WEA_MANUAL_NAME = "weaManualName";

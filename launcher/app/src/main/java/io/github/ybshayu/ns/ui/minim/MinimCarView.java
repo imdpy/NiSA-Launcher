@@ -11,6 +11,7 @@ import android.graphics.Typeface;
 import android.view.View;
 
 import io.github.ybshayu.ns.R;
+import io.github.ybshayu.ns.data.Prefs;
 
 /**
  * 极简导航卡的"车模"（v2.9.0 起路面已按用户要求移除，只留车）。
@@ -29,13 +30,18 @@ import io.github.ybshayu.ns.R;
  *    透明边不再参与定位，车底正好贴住视图底缘（cj 信息条上方），
  *    下方不再有大片留白。
  *
- * v1.0.4：车底下方按用户指定画一块蓝底白字车牌（{@link #PLATE_TEXT}），
+ * v1.0.4：车底下方按用户指定画一块蓝底白字车牌，
  * 车模整体在车牌块之上排队，布局关系不变（车底仍贴车牌块上沿，不压别的卡）。
+ *
+ * v1.0.7：牌号与「是否显示」改由设置页控制（Prefs.getPlateText / getPlateShow），
+ * 不再写死常量。隐藏时车牌块高度归零，车模直接把这块空间收回去。
  */
 public class MinimCarView extends View {
 
-    /** 车牌照牌号（用户指定，改这里即可换牌）。 */
-    private static final String PLATE_TEXT = "湘EE0001";
+    /** 牌号与显隐来自设置页（v1.0.7）；每次重绘前刷新一次，SharedPreferences 是内存缓存，够便宜。 */
+    private final Prefs prefs;
+    private String plateStr = Prefs.PLATE_DEFAULT;
+    private boolean plateShow = true;
 
     /** 车牌块（间距 + 牌照）占视图高的比例；空档变矮时整块等比缩。 */
     private static final float PLATE_BLOCK_FRAC = 0.17f;
@@ -65,6 +71,7 @@ public class MinimCarView extends View {
 
     public MinimCarView(Context c) {
         super(c);
+        prefs = new Prefs(c);
         car = BitmapFactory.decodeResource(getResources(),
                 MinimSkin.night() ? R.drawable.mm_car_suv_drak : R.drawable.mm_car_suv);
         plateFill.setColor(0xFF1558B0);          // 蓝牌底
@@ -75,6 +82,18 @@ public class MinimCarView extends View {
         plateText.setTextAlign(Paint.Align.CENTER);
         plateText.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         scanBbox();
+        reloadPlate();
+    }
+
+    /** 设置页改完牌号 / 显隐后调这个：重读偏好并重绘。 */
+    public void reloadPlate() {
+        try {
+            plateStr = prefs.getPlateText();
+            plateShow = prefs.getPlateShow();
+        } catch (Throwable ignored) {
+            /* 偏好读失败就用上一次的值，别让车模整块消失 */
+        }
+        invalidate();
     }
 
     /** 位图 251×284 带透明边，扫描 alpha>8 的包围盒（实车约 144×208）。 */
@@ -105,8 +124,9 @@ public class MinimCarView extends View {
         if (w < 10 || h < 10 || car == null) return;
 
         /* 车底下方留出车牌块（v1.0.4）：车模只在剩余高度里排，
-         * 空档变矮时车牌跟着等比缩，仍不越出视图。 */
-        float plateBlock = h * PLATE_BLOCK_FRAC;
+         * 空档变矮时车牌跟着等比缩，仍不越出视图。
+         * v1.0.7：设置里关掉显示时这块高度归零，车模重新占满。 */
+        float plateBlock = plateShow ? h * PLATE_BLOCK_FRAC : 0f;
         float availH = Math.max(1f, h - plateBlock);
 
         /* 实车宽 = 卡宽的 41.3%（v2.9.0 的 2/3），实车高不超过可用高度的 61.3%
@@ -126,11 +146,11 @@ public class MinimCarView extends View {
         dst.set((w - carW) / 2f, carBottom - carH, (w + carW) / 2f, carBottom);
         cv.drawBitmap(car, src, dst, paint);
 
-        drawPlate(cv, w, carBottom, plateBlock);
+        if (plateShow) drawPlate(cv, w, carBottom, plateBlock);
     }
 
     /**
-     * 车模正下方的车牌（湘E E0001）：蓝底、白边、白字，比例按真牌 440×140。
+     * 车模正下方的车牌：蓝底、白边、白字，比例按真牌 440×140。牌号取 plateText。
      *
      * @param carBottom 车模底缘 y
      * @param blockH    车牌块总高（含与车的间距）
@@ -155,11 +175,11 @@ public class MinimCarView extends View {
         float size = plateH * 0.66f;
         plateText.setTextSize(size);
         float maxW = plateW * 0.86f;
-        float textW = plateText.measureText(PLATE_TEXT);
+        float textW = plateText.measureText(plateStr);
         if (textW > maxW) plateText.setTextSize(size * maxW / textW);
 
         Paint.FontMetrics fm = plateText.getFontMetrics();
         float baseline = top + plateH / 2f - (fm.ascent + fm.descent) / 2f;
-        cv.drawText(PLATE_TEXT, w / 2f, baseline, plateText);
+        cv.drawText(plateStr, w / 2f, baseline, plateText);
     }
 }
