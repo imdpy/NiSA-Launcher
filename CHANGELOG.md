@@ -1,5 +1,13 @@
 # 更新记录
 
+## v1.0.6（本机音乐 App：读通知 / 媒体会话）
+
+- 原来只有蓝牙音乐能显示歌名歌词——数据来自 HSAE 的 BTMusic binder，而车机上直接跑的 QQ音乐、网易云不走 A2DP，那条通道里是空的，桌面只能显示「未在播放」。现在新增通知监听服务 `notif/MusicNotifyService`，把播放器的通知和媒体会话当数据源。
+- 解析：歌名取 `android.title`，副行 `android.text` 按「歌手 - 专辑」拆，`android.bigText` / `android.subText` 当作歌词行；Android 5+ 再用 `MediaSessionManager` 的会话元数据覆盖，时长和进度因此也准了。识别靠分类 `transport`、`android.mediaSession`、MediaStyle 模板和常见音乐 App 包名白名单，微信这类消息通知不会被当成歌。
+- 音源仲裁：收音机 / USB 仍优先；蓝牙元数据 12 秒内还在刷新就算蓝牙在放；都没有且通知槽有曲目时切到「本机音乐App」，通知被划掉即回落。按下去的上一首 / 播放暂停 / 下一首改发系统媒体键（API 19+ 走 `dispatchMediaKeyEvent`，4.3 退回 `ACTION_MEDIA_BUTTON` 广播），控制的是真正在放的那个播放器。
+- 设置页左栏「天气」下方新增「读取音乐通知」一行，显示授权状态，点击跳到系统「通知使用权」列表；没勾选时一切照旧，不影响蓝牙。
+- 局限说明：歌词只在该播放器自己把当前歌词行写进通知时才拿得到，通知里没有词就是没有，桌面不编造。
+
 ## v1.0.5（targetSdk 28，Android 8/9 适配）
 
 - targetSdkVersion 19 → 28，编译改用 platforms/android-28；minSdk 仍为 18，Android 4.3 及以上照常运行。

@@ -20,6 +20,7 @@ import io.github.ybshayu.ns.data.Health;
 import io.github.ybshayu.ns.data.Prefs;
 import io.github.ybshayu.ns.data.WeatherCities;
 import io.github.ybshayu.ns.diag.FlightLog;
+import io.github.ybshayu.ns.notif.MusicNotifyService;
 import io.github.ybshayu.ns.ui.Palette;
 import io.github.ybshayu.ns.ui.Ui;
 
@@ -51,6 +52,8 @@ public class SettingsPage extends Page {
     private final View[] switches = new View[4];
     /** v1.0.2 第 6 项：「锁定当前主页」行的副文字（实时显示当前主页样式）。 */
     private TextView lockDesc;
+    /** v1.0.6：「读取音乐通知」行的副文字（显示授权状态）。 */
+    private TextView notifDesc;
 
     /* ---------- 色板（index 0 = 默认，用 v5 原色） ---------- */
     private static final int[] SWATCHES = {
@@ -149,6 +152,8 @@ public class SettingsPage extends Page {
         c1.addView(link(c, "场景助手", "上车欢迎 · 下班回家…", 1));
         c1.addView(link(c, "壁纸", "昼夜双槽 · U 盘导入", 2));
         c1.addView(weatherRow(c));
+        /* v1.0.6：本机音乐 App 的歌名歌词走通知/媒体会话，需要「通知使用权」。 */
+        c1.addView(notifRow(c));
 
         /* 飞行日志 */
         FrameLayout p2 = panel(c);
@@ -554,6 +559,66 @@ public class SettingsPage extends Page {
     private FrameLayout cityOverlay;
 
     /** 天气行：显示当前城市/数据状态，点开选城市。 */
+    /**
+     * v1.0.6：「读取音乐通知」行。点一下跳系统的「通知使用权」列表。
+     *
+     * <p>车机上直接跑的 QQ音乐 / 网易云不走 A2DP，HSAE 的 BTMusic 通道是空的；
+     * 只有勾了通知使用权，桌面才能从通知/媒体会话里读到歌名、歌手、歌词和进度。
+     */
+    private View notifRow(Context c) {
+        LinearLayout r = Ui.row(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(2, 11, 2, 11);
+
+        LinearLayout texts = Ui.col(c);
+        texts.addView(Ui.text(c, "读取音乐通知", 14, Palette.TX, false));
+        notifDesc = Ui.text(c, "", 11, Palette.TX, false);
+        notifDesc.setAlpha(0.4f);
+        texts.addView(notifDesc, Ui.lpm(LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT, 0, 0, 2, 0, 0));
+        r.addView(texts, Ui.lp(0, LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView arrow = Ui.text(c, "›", 18, Palette.TX, false);
+        arrow.setAlpha(0.35f);
+        r.addView(arrow);
+
+        r.setOnClickListener(new OnClickListener() {
+            public void onClick(View v) {
+                Context ctx = getContext();
+                if (MusicNotifyService.enabled(ctx)) {
+                    if (listener != null) {
+                        listener.toast("已开启：本机音乐 App 的歌名/歌词会显示在音乐卡上");
+                    }
+                    return;
+                }
+                MusicNotifyService.openSettings(ctx);
+                if (listener != null) {
+                    listener.toast("勾选「NiSA 桌面」后返回，音乐卡即可读取歌名歌词");
+                }
+            }
+        });
+        refreshNotif();
+
+        FrameLayout box = Ui.frame(c);
+        box.addView(r, new FrameLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        View line = new View(c);
+        line.setBackgroundColor(0x12FFFFFF);
+        box.addView(line, Ui.flpm(LayoutParams.MATCH_PARENT, 1, Gravity.BOTTOM, 0, 0, 0, 0));
+        return box;
+    }
+
+    /** 切到设置页时刷一下授权状态（从系统列表返回后就能看到变化）。 */
+    public void refreshNotif() {
+        if (notifDesc == null) return;
+        Context c = getContext();
+        if (MusicNotifyService.enabled(c)) {
+            notifDesc.setText("已开启 · 通知 / 媒体会话");
+        } else {
+            notifDesc.setText("未开启 · 点此授权，本机音乐 App 才显示歌名歌词");
+        }
+    }
+
     private View weatherRow(Context c) {
         LinearLayout r = Ui.row(c);
         r.setGravity(Gravity.CENTER_VERTICAL);

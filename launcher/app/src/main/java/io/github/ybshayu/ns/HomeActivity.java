@@ -1011,6 +1011,10 @@ public class HomeActivity extends Activity implements ThemeState.Listener {
             } catch (Throwable ignored) {
             }
         }
+        /* v1.0.6：从系统「通知使用权」页返回后，设置页那行的状态要跟着变。 */
+        if (index == PAGE_SETTINGS && pages[PAGE_SETTINGS] instanceof SettingsPage) {
+            ((SettingsPage) pages[PAGE_SETTINGS]).refreshNotif();
+        }
         /* 快捷面板只属于首页：进内页/回首页都收起，scrim 不残留挡触摸 */
         if (quickPanel != null && quickPanel.isShowing()) quickPanel.dismiss();
         for (int i = 0; i < pages.length; i++) {

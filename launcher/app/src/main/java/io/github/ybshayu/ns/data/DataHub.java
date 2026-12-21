@@ -469,6 +469,24 @@ public final class DataHub {
     private static final long RECONNECT_MS = 10000;
     private long lastReconnectMs;
 
+    /* ---- v1.0.6：本机音乐 App（通知 / 媒体会话）----
+     * 车机上直接跑的 QQ音乐、网易云这类 App，音频不走 A2DP，BTMusic binder 里是空的，
+     * 桌面就只剩"未在播放"。它们的播放信息全在通知/媒体会话里，由
+     * MusicNotifyService 收下来写进 notifSlot。
+     *
+     * source 借用蓝牙槽的值（4），这样卡片、极简页、Dock 全部复用原来那套
+     * 「歌名 + 歌手 + 歌词 + 进度」排版，一行 UI 代码都不用改。
+     * curSource 用独立的 SRC_NOTIF，控制键据此走媒体键。 */
+    public static final int SRC_NOTIF = 100;
+    public final Music notifSlot = new Music();
+    /** 蓝牙元数据在这么久内更新过，就认为蓝牙是真的在放，通知槽不抢。 */
+    private static final long BT_FRESH_MS = 12000;
+    /** 通知槽的兜底有效期：播放器很少主动清通知，放着不管会一直挂一首几天前的歌。 */
+    private static final long NOTIF_TTL_MS = 3 * 60 * 60 * 1000L;
+    private volatile String notifPkg = "";
+    private volatile long notifAtMs;
+
+
     /* v2.1.4：BTM 连接失败后的递增重试（2/5/10/30/60s，连上即停）。
      * 2026-10-25 实车：启动竞态导致 connect 拿到 null 后永不重试，
      * 上一曲/下一曲/暂停全天静默无效（日志 [BTM] 0 条）。 */
@@ -645,23 +663,37 @@ public final class DataHub {
         if (sourceClient == null) return;
         int src = sourceClient.current();
         if (src < 0) return;              // 读失败：保持原状，不要乱切
-        if (src == curSource) return;     // 没变：什么都不做（避免无谓刷新）
+
+        /* v1.0.6：先算「该显示哪个槽」，再和当前比。
+         * 优先级：收音机 / USB（车机原生音源）> 蓝牙（元数据还在刷）> 本机音乐 App 通知 > 蓝牙兜底。
+         * 蓝牙那一路保持不变：手机放歌时通知槽是空的，走原来那条。 */
+        int want = src;
+        Music target;
+        if (src == SourceClient.SRC_RADIO) {
+            target = radioSlot;
+        } else if (src == SourceClient.SRC_USB_MUSIC) {
+            target = usbSlot;
+        } else {
+            boolean btFresh = music.lastMetaAt > 0
+                    && SystemClock.elapsedRealtime() - music.lastMetaAt < BT_FRESH_MS;
+            long at = notifAtMs;
+            boolean notifFresh = notifSlot.hasData()
+                    && (at == 0 || SystemClock.elapsedRealtime() - at < NOTIF_TTL_MS);
+            if (!btFresh && notifFresh) {
+                want = SRC_NOTIF;
+                target = notifSlot;
+            } else {
+                target = music;
+            }
+        }
+
+        if (want == curSource && now == target) return;   // 没变：什么都不做（避免无谓刷新）
 
         Music before = now;
-        curSource = src;
-        switch (src) {
-            case SourceClient.SRC_RADIO:
-                now = radioSlot;
-                if (radioClient != null) radioClient.refresh();
-                break;
-            case SourceClient.SRC_USB_MUSIC:
-                now = usbSlot;
-                break;
-            default:
-                now = music;
-                break;
-        }
-        fl().log("SRC", "音源 -> " + SourceClient.name(src)
+        curSource = want;
+        now = target;
+        if (target == radioSlot && radioClient != null) radioClient.refresh();
+        fl().log("SRC", "音源 -> " + (want == SRC_NOTIF ? "本机音乐App" : SourceClient.name(want))
                 + (before != now ? "（视图已切换）" : ""));
         if (before != now) notifyMusic();
     }
@@ -691,9 +723,10 @@ public final class DataHub {
         return String.format(java.util.Locale.US, "%.1f", freq);
     }
 
-    /** v2.8.0：当前音源（SourceConst.App ordinal）。UI 用它决定要不要显示音乐卡。 */
+    /** v2.8.0：当前音源（SourceConst.App ordinal）。UI 用它决定要不要显示音乐卡。
+     *  v1.0.6：通知槽对 UI 表现为"蓝牙那一套排版"，所以对外返回 4，避免各页面再分支。 */
     public int currentSource() {
-        return curSource;
+        return curSource == SRC_NOTIF ? SourceClient.SRC_BT_MUSIC : curSource;
     }
 
     /** 自检结果回调（异步，2.5 秒后出结论）。 */
@@ -1047,6 +1080,67 @@ public final class DataHub {
         }
     }
 
+    /**
+     * 本机音乐 App 的曲目落槽（v1.0.6，由 {@code MusicNotifyService} 调用，可能在 Binder 线程）。
+     *
+     * <p>source 固定写 {@link SourceClient#SRC_BT_MUSIC}：卡片 / 极简页 / Dock 都是按
+     * "非 1 非 2 就走蓝牙那套排版" 分流的，这样一行 UI 都不用改。
+     * 真正的音源身份放在 {@code curSource}（{@link #SRC_NOTIF}），只用于按键分发。
+     */
+    public void applyNotifTrack(String pkg, String title, String artist, String album,
+                                String lyric, boolean playing, long posMs, long durMs) {
+        String t = title == null ? "" : title.trim();
+        if (t.length() == 0) return;
+        synchronized (notifSlot) {
+            notifSlot.source = SourceClient.SRC_BT_MUSIC;
+            notifSlot.title = t;
+            notifSlot.artist = artist == null ? "" : artist.trim();
+            notifSlot.album = album == null ? "" : album.trim();
+            notifSlot.lyricLine = lyric == null ? "" : lyric.trim();
+            notifSlot.durationMs = Math.max(0, durMs);
+            notifSlot.playing = playing;
+            /* 进度：有真实位置就把它当"已播"，之后交给时钟估算（通知不会每秒刷新）；
+             * 没有就 -1，沿用 playedMs + 流逝时间。 */
+            notifSlot.realPosMs = -1;
+            notifSlot.playedMs = Math.max(0, posMs);
+            notifSlot.trackStartMs = SystemClock.elapsedRealtime();
+            notifSlot.lastMetaAt = notifSlot.trackStartMs;
+        }
+        notifPkg = pkg == null ? "" : pkg;
+        notifAtMs = SystemClock.elapsedRealtime();
+        notifyMusic();
+    }
+
+    /** 通知被划掉 / 播放器退出：清空通知槽，回落蓝牙那条路。 */
+    public void clearNotifTrack(String pkg) {
+        String cur = notifPkg;
+        if (pkg != null && pkg.length() > 0 && cur != null && cur.length() > 0
+                && !pkg.equals(cur)) {
+            return;                      // 不是当前这一路，别误清
+        }
+        boolean had;
+        synchronized (notifSlot) {
+            had = notifSlot.hasData();
+            notifSlot.title = "";
+            notifSlot.artist = "";
+            notifSlot.album = "";
+            notifSlot.lyricLine = "";
+            notifSlot.durationMs = 0;
+            notifSlot.playing = false;
+            notifSlot.playedMs = 0;
+            notifSlot.realPosMs = -1;
+        }
+        notifPkg = "";
+        notifAtMs = 0;
+        fl().log("NOTIF", "通知槽清空" + (had ? "" : "（本来就是空的）"));
+        if (had) notifyMusic();
+    }
+
+    /** 通知槽里有没有曲目（设置页展示用）。 */
+    public boolean hasNotifTrack() {
+        return notifSlot.hasData();
+    }
+
     /** Real progress from BTM (when the protocol pushes it). */
     public void updateProgress(long posMs, long durMs) {
         synchronized (music) {
@@ -1104,6 +1198,11 @@ public final class DataHub {
     }
 
     public void musicPrev() {
+        if (curSource == SRC_NOTIF) {
+            fl().log("NOTIF", "指令 prev -> 媒体键");
+            MediaKeys.send(ctx, MediaKeys.PREV);
+            return;
+        }
         if (curSource == SourceClient.SRC_RADIO) {
             fl().log("RADIO", "指令 prev, binder=" + (radioClient != null ? "已连接" : "未连接"));
             if (radioClient != null) radioClient.prev();
@@ -1124,6 +1223,11 @@ public final class DataHub {
     }
 
     public void musicNext() {
+        if (curSource == SRC_NOTIF) {
+            fl().log("NOTIF", "指令 next -> 媒体键");
+            MediaKeys.send(ctx, MediaKeys.NEXT);
+            return;
+        }
         if (curSource == SourceClient.SRC_RADIO) {
             fl().log("RADIO", "指令 next, binder=" + (radioClient != null ? "已连接" : "未连接"));
             if (radioClient != null) radioClient.next();
@@ -1144,6 +1248,11 @@ public final class DataHub {
     }
 
     public void musicPlayPause() {
+        if (curSource == SRC_NOTIF) {
+            fl().log("NOTIF", "指令 playPause -> 媒体键");
+            MediaKeys.send(ctx, MediaKeys.PLAY_PAUSE);
+            return;
+        }
         if (curSource == SourceClient.SRC_RADIO) {
             if (radioClient == null) return;
             if (radioPlaying) {
