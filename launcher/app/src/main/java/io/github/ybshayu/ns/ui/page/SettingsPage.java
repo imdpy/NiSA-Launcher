@@ -60,6 +60,8 @@ public class SettingsPage extends Page {
     private TextView notifDesc;
     /** v1.0.7：「音乐歌词来源」三档胶囊的容器。 */
     private LinearLayout musicPills;
+    /** v1.0.8：这一行下方的实时状态 + 自检读数（车机上唯一的排查手段）。 */
+    private TextView musicState;
     /** v1.0.7：车牌行（开关 + 牌号副文字）。 */
     private View plateSwitch;
     private TextView plateDesc;
@@ -602,8 +604,11 @@ public class SettingsPage extends Page {
             public void onClick(View v) {
                 Context ctx = getContext();
                 if (MusicNotifyService.enabled(ctx)) {
+                    /* v1.0.8：已授权却一直收不到 → 强制让系统重绑一次（API 24+） */
+                    boolean ok = MusicNotifyService.requestRebind(ctx);
+                    refreshNotif();
                     if (listener != null) {
-                        listener.toast("已开启：本机音乐 App 的歌名/歌词会显示在音乐卡上");
+                        listener.toast(ok ? "已请求系统重新绑定监听" : "已授权（本系统不支持强制重绑）");
                     }
                     return;
                 }
@@ -624,6 +629,36 @@ public class SettingsPage extends Page {
         return box;
     }
 
+    /**
+     * v1.0.8：刷新「当前音源 + 通知自检」两行。
+     *
+     * <p>车机上没有 adb、没有 logcat，用户说"读不到"时只能靠这两行定位：
+     * 未授权 / 授权了但一条通知都没收到（ROM 没绑定）/ 收到了但没认成媒体（包名不在白名单）。
+     */
+    public void refreshMusicState() {
+        if (musicState == null) return;
+        Context c = getContext();
+        String cur;
+        try {
+            DataHub hub = DataHub.get(c);
+            DataHub.Music m = hub.now;
+            String who;
+            if (hub.notifActive()) who = "本机App";
+            else if (hub.currentSource() == 1) who = "收音机";
+            else if (hub.currentSource() == 2) who = "USB";
+            else who = "蓝牙";
+            if (m != null && m.hasData()) {
+                String artist = m.artist == null ? "" : m.artist.trim();
+                cur = "当前：" + who + " · " + m.title + (artist.length() == 0 ? "" : " — " + artist);
+            } else {
+                cur = "当前：" + who + " · 未在播放";
+            }
+        } catch (Throwable t) {
+            cur = "当前：读取失败";
+        }
+        musicState.setText(cur + "\n通知自检：" + MusicNotifyService.diagText(c));
+    }
+
     /** 切到设置页时刷一下授权状态（从系统列表返回后就能看到变化）。 */
     public void refreshNotif() {
         if (notifDesc == null) return;
@@ -633,6 +668,7 @@ public class SettingsPage extends Page {
         } else {
             notifDesc.setText("未开启 · 点此授权，本机音乐 App 才显示歌名歌词");
         }
+        refreshMusicState();
     }
 
     /* ---------- v1.0.7：音乐歌词来源 / 车牌 ---------- */
@@ -659,6 +695,14 @@ public class SettingsPage extends Page {
         box.addView(musicPills, Ui.lpm(LayoutParams.WRAP_CONTENT,
                 LayoutParams.WRAP_CONTENT, 0, 0, 10, 0, 0));
         rebuildMusicPills();
+
+        /* v1.0.8：当前到底在用哪一路、通知收到了几条——"读不到"时全靠这两行判断 */
+        musicState = Ui.text(c, "", 11, Palette.TX, false);
+        musicState.setAlpha(0.45f);
+        musicState.setLineSpacing(0, 1.4f);
+        box.addView(musicState, Ui.lpm(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                0, 10, 0, 0, 0));
+        refreshMusicState();
 
         FrameLayout outer = Ui.frame(c);
         outer.addView(box, new FrameLayout.LayoutParams(

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="io.github.ybshayu.ns"
-    android:versionCode="8"
-    android:versionName="1.0.7">
+    android:versionCode="9"
+    android:versionName="1.0.8">
 
     <uses-sdk android:minSdkVersion="18" android:targetSdkVersion="28" />
 
@@ -90,9 +90,12 @@
              这些播放器不走 A2DP，HSAE 的 BTMusic 通道读不到，只能从通知 / 媒体会话取。
              系统绑定，靠 BIND_NOTIFICATION_LISTENER_SERVICE 保护；
              用户要在「设置 → 通知使用权」里勾选本应用才会被系统拉起。 -->
+        <!-- v1.0.8：exported 必须是 true —— 少数车机 ROM 对非导出组件不绑定，
+             结果就是"勾了通知使用权、却一条通知都收不到"。绑定仍受
+             BIND_NOTIFICATION_LISTENER_SERVICE（signature|privileged）保护，只有系统能绑。 -->
         <service
             android:name=".notif.MusicNotifyService"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/notif_label"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>

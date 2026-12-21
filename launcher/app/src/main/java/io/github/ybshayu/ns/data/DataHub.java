@@ -674,7 +674,9 @@ public final class DataHub {
         } else if (src == SourceClient.SRC_USB_MUSIC) {
             target = usbSlot;
         } else {
-            boolean btFresh = music.lastMetaAt > 0
+            /* v1.0.8：BTMusic 通道即使没歌也会周期性推状态，只看时间戳会被"假新鲜"卡住，
+             * 永远不切到本机 App。补上「有曲目 + 在播放」两个条件。 */
+            boolean btFresh = music.hasData() && music.playing && music.lastMetaAt > 0
                     && SystemClock.elapsedRealtime() - music.lastMetaAt < BT_FRESH_MS;
             long at = notifAtMs;
             boolean notifFresh = notifSlot.hasData()
@@ -1150,6 +1152,16 @@ public final class DataHub {
     /** 通知槽里有没有曲目（设置页展示用）。 */
     public boolean hasNotifTrack() {
         return notifSlot.hasData();
+    }
+
+    /** 当前显示的是不是本机音乐 App 那一路（UI 换文案用）。 */
+    public boolean notifActive() {
+        return curSource == SRC_NOTIF;
+    }
+
+    /** 通知槽当前的歌名（轮询去重用）。 */
+    public String notifTitle() {
+        return notifSlot.title == null ? "" : notifSlot.title;
     }
 
     /** Real progress from BTM (when the protocol pushes it). */

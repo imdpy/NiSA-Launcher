@@ -30,7 +30,11 @@ public final class Track {
             "com.spotify.music",
             "com.google.android.music",
             "com.miui.player", "com.oppo.music", "com.coloros.music",
-            "com.android.music", "com.htc.music", "com.sonyericsson.music"
+            "com.android.music", "com.htc.music", "com.sonyericsson.music",
+            /* v1.0.8：车机版包名和手机版不一定一样，常见的几个直接列上 */
+            "com.tencent.qqmusiccar", "com.kugou.android.car",
+            "com.netease.cloudmusic.car", "cn.kuwo.kwmusiccar",
+            "com.baidu.audiobook", "com.ting.mp3.android"
     ));
 
     public String pkg = "";
@@ -64,10 +68,23 @@ public final class Track {
             if (ex.containsKey("android.mediaSession")) return true;
             String tpl = ex.getString("android.template");
             if (tpl != null && tpl.contains("MediaStyle")) return true;
-            return pkg != null && MUSIC_PKGS.contains(pkg);
+            if (pkg != null && (MUSIC_PKGS.contains(pkg) || looksLikeMusic(pkg))) return true;
+            /* v1.0.8：有些车机版播放器上面几个标记一个都不给，但通知里带进度条和标题。
+             * 这类也认——真机上「收到通知但认不出来」比「把通知当歌」烦得多。 */
+            if (ex.getInt("android.progressMax", 0) > 0
+                    && ex.getCharSequence("android.title") != null) return true;
+            return false;
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /** 包名里带音乐语义的也当真（覆盖各种定制车机版，名字五花八门）。 */
+    private static boolean looksLikeMusic(String pkg) {
+        String p = pkg.toLowerCase();
+        return p.contains("music") || p.contains("audio") || p.contains("player")
+                || p.contains("kugou") || p.contains("kuwo") || p.contains("qqmusic")
+                || p.contains("musicbox") || p.contains("podcast");
     }
 
     /** 从通知 extras 里抠出曲目。拿不到歌名返回 null（宁可不显示，也别显示半条）。 */
